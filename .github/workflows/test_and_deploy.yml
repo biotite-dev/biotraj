@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CIBW_BUILD: cp310-* cp311-* cp312-* cp313-*
+  CIBW_BUILD: cp310-* cp311-* cp312-* cp313-* cp314-* cp315-*
   CIBW_TEST_EXTRAS: test
   CIBW_TEST_COMMAND: pytest {project}
   CIBW_DEPENDENCY_VERSIONS: "pinned"
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install cibuildwheel
         # MAKE SURE THIS STAYS IN SYNC WITH THE LOWER GHA cibuildwheel
-        run: pipx install cibuildwheel==2.20.0
+        run: pipx install cibuildwheel==4.3.1
       - id: set-matrix
         # Select MacOS13/macos-latest-large for x86_64 Mac runners
         # and macos-latest for ARM
@@ -61,24 +61,31 @@ jobs:
               && cibuildwheel --print-build-identifiers --platform macos \
           | jq -Rc '
             if (contains("x86_64")) then
-              {"dist": ., "os": "macos-13"}
+              {"dist": ., "os": "macos-15-intel"}
             else
               {"dist": ., "os": "macos-latest"}
             end
           ' \
               && cibuildwheel --print-build-identifiers --platform windows \
-              | jq -nRc '{"dist": inputs, "os": "windows-latest"}'
+              | jq -Rc '
+                if (contains("arm64")) then
+                  {"dist": ., "os": "windows-11-arm"}
+                else
+                  {"dist": ., "os": "windows-latest"}
+                end
+              '
             } | jq -sc
           )
           echo "include=$MATRIX" | tee -a $GITHUB_OUTPUT
         env:
           CIBW_ARCHS_LINUX: "x86_64"
           CIBW_ARCHS_MACOS: "x86_64 arm64"
-          CIBW_ARCHS_WINDOWS: "x86 AMD64"
+          CIBW_ARCHS_WINDOWS: "x86 AMD64 ARM64"
           # Skip musllinux because it takes too long to compile on GHA
           # since it is emulated. (6+ hours)
           # *note* most of the build time is actually numpy for musllinux
-          CIBW_SKIP: "*musllinux* *-manylinux_i686 *-musllinux_i686 *-win32 pp*"
+          # Skip Windows ARM64 for Python 3.10 -> No Numpy/Scipy wheels
+          CIBW_SKIP: "*musllinux* *-manylinux_i686 *-musllinux_i686 *-win32 pp* cp310-win_arm64"
 
 
   test-and-build:
@@ -101,7 +108,7 @@ jobs:
 
       - name: Build & (optionally) test wheels
         # MAKE SURE THIS STAYS IN SYNC WITH THE UPPER pipx call to cibuildwheel
-        uses: pypa/cibuildwheel@v2.20.0
+        uses: pypa/cibuildwheel@v4.3.1
         with:
           only: ${{ matrix.dist }}
 
