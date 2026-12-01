@@ -67,18 +67,25 @@ jobs:
             end
           ' \
               && cibuildwheel --print-build-identifiers --platform windows \
-              | jq -nRc '{"dist": inputs, "os": "windows-latest"}'
+              | jq -RC '
+                if (contains("arm64")) then
+                  {"dist": ., "os": "windows-arm64"}
+                else
+                  {"dist": ., "os": "windows-latest"}
+                end
+              '
             } | jq -sc
           )
           echo "include=$MATRIX" | tee -a $GITHUB_OUTPUT
         env:
           CIBW_ARCHS_LINUX: "x86_64"
           CIBW_ARCHS_MACOS: "x86_64 arm64"
-          CIBW_ARCHS_WINDOWS: "x86 AMD64"
+          CIBW_ARCHS_WINDOWS: "x86 AMD64 ARM64"
           # Skip musllinux because it takes too long to compile on GHA
           # since it is emulated. (6+ hours)
           # *note* most of the build time is actually numpy for musllinux
-          CIBW_SKIP: "*musllinux* *-manylinux_i686 *-musllinux_i686 *-win32 pp*"
+          # Skip Windows ARM64 for Python 3.10 -> No Numpy/Scipy wheels
+          CIBW_SKIP: "*musllinux* *-manylinux_i686 *-musllinux_i686 *-win32 pp* cp310-win-arm64"
 
 
   test-and-build:
