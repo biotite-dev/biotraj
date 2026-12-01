@@ -67,9 +67,9 @@ jobs:
             end
           ' \
               && cibuildwheel --print-build-identifiers --platform windows \
-              | jq -RC '
+              | jq -Rc '
                 if (contains("arm64")) then
-                  {"dist": ., "os": "windows-arm64"}
+                  {"dist": ., "os": "windows-11-arm"}
                 else
                   {"dist": ., "os": "windows-latest"}
                 end
@@ -85,7 +85,7 @@ jobs:
           # since it is emulated. (6+ hours)
           # *note* most of the build time is actually numpy for musllinux
           # Skip Windows ARM64 for Python 3.10 -> No Numpy/Scipy wheels
-          CIBW_SKIP: "*musllinux* *-manylinux_i686 *-musllinux_i686 *-win32 pp* cp310-win-arm64"
+          CIBW_SKIP: "*musllinux* *-manylinux_i686 *-musllinux_i686 *-win32 pp* cp310-win_arm64"
 
 
   test-and-build:
