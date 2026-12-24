@@ -1,4 +1,5 @@
 import os
+import struct
 from os import path
 from os.path import join
 import numpy as np
@@ -159,6 +160,46 @@ def test_read_atomindices_strided(transferred_test_trr):
     assert np.all([b is None for b in [box, box2]])
     assert np.allclose(lambd, lambd2)
     assert np.allclose(time, time2)
+
+
+# Test reading a few atoms with stride, from frames that are much larger than
+# what is read
+def test_read_atomindices_stride(tmpdir):
+    xyz = np.array(np.random.randn(10, 20000, 3), dtype=np.float32)
+
+    tmp_file_path = join(tmpdir, "tmpfile.trr")
+
+    with TRRTrajectoryFile(tmp_file_path, "w") as f:
+        f.write(xyz)
+    with TRRTrajectoryFile(tmp_file_path) as f:
+        xyz2, *_ = f.read(atom_indices=[0, 1, 2], stride=2)
+
+    assert np.array_equal(xyz[::2, :3], xyz2)
+
+
+# Test, whether the coordinates are NaN in a frame that only has velocities.
+# GROMACS writes such frames when it saves velocities more often than coordinates
+@pytest.mark.parametrize("atom_indices", [None, [0, 1, 2]])
+def test_read_frame_without_coordinates(tmpdir, atom_indices):
+    xyz = np.array(np.random.randn(3, 50, 3), dtype=np.float32)
+
+    tmp_file_path = join(tmpdir, "tmpfile.trr")
+
+    with TRRTrajectoryFile(tmp_file_path, "w") as f:
+        f.write(xyz)
+    # Turn the coordinates of the second frame into velocities: after 52 bytes,
+    # a frame has the size of its coordinates and then the size of its velocities
+    with open(tmp_file_path, "r+b") as f:
+        f.seek(os.path.getsize(tmp_file_path) // 3 + 52)
+        f.write(struct.pack(">2i", 0, xyz[1].nbytes))
+    xyz[1] = np.nan
+
+    with TRRTrajectoryFile(tmp_file_path) as f:
+        xyz2, *_ = f.read(atom_indices=atom_indices)
+
+    if atom_indices is not None:
+        xyz = xyz[:, atom_indices]
+    assert np.array_equal(xyz, xyz2, equal_nan=True)
 
 
 # Write data one frame at a time. This checks how the shape is dealt with,
